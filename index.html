@@ -89,6 +89,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#0B1220;color:#EA
       <div>
         <div class="speed-value" id="hud-speed">0</div>
         <div class="speed-unit">MPH</div>
+        <div class="speed-unit" id="hud-damage">DAMAGE 0%</div>
       </div>
       <div class="chip" id="hud-chip">BEST &middot; 0 m</div>
     </div>
@@ -109,7 +110,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#0B1220;color:#EA
         <div class="card-value"><span id="menu-best">0</span> m</div>
       </div>
     </div>
-    <div class="footnote">Swipe or tap to steer &middot; one crash ends the run</div>
+    <div class="footnote">Swipe to steer &middot; survive, overtake, recover</div>
   </div>
 
   <div id="pause" class="layer screen is-hidden">
@@ -179,7 +180,7 @@ var ROAD_HALF = LANE_COUNT * LANE_WIDTH / 2 + SHOULDER;
 
 var P_HALF_W = 9.5, P_HALF_L = 22;
 var P_START = 285, P_MAX = 540, P_ACCEL = 26, P_RAMP = 0.0026;
-var P_MAX_LAT = 155, P_SPRING = 34, P_DAMP = 9.5;
+var P_MAX_LAT = 210, P_SPRING = 42, P_DAMP = 10.5;
 
 var MIN_AHEAD = 700, MAX_AHEAD = 3200, MIN_GAP = 420, MAX_ACTIVE = 26;
 var SPAWN_EVERY = 0.75, HAZARD_CHANCE = 0.22, CLEANUP_BEHIND = 800;
@@ -281,19 +282,19 @@ function createWorld(seed) {
     seed: seed, rng: makeRng(seed), time: 0, distance: 0,
     status: 'running', reason: null,
     player: {
-      lane: startLane, targetLane: startLane,
+      lane: startLane, targetLane: startLane, targetX: laneCenter(startLane),
       x: laneCenter(startLane), z: 0, px: laneCenter(startLane), pz: 0,
-      vx: 0, speed: P_START, tilt: 0
+      vx: 0, speed: P_START, tilt: 0, damage: 0, invuln: 0
     },
     sys: { entities: [], nextId: 1, spawnTimer: 0, committed: 0, rolled: 0 },
-    stats: { nearMisses: 0, laneChanges: 0 },
+    stats: { nearMisses: 0, laneChanges: 0, scoreBonus: 0 },
     hud: { distanceM: 0, speedMph: 0 }
   };
 }
 
 function makeEntity(kind, lane, z, speed, palette, id) {
-  var hw = kind === 'car' ? 9.5 : (kind === 'barrier' ? 12 : (kind === 'crate' ? 6 : 3.5));
-  var hl = kind === 'car' ? 22 : (kind === 'barrier' ? 6 : (kind === 'crate' ? 6 : 3.5));
+  var hw = kind === 'bus' ? 15 : (kind === 'truck' ? 13 : (kind === 'van' ? 11 : (kind === 'car' ? 9.5 : (kind === 'barrier' ? 12 : (kind === 'crate' ? 6 : (kind === 'spikes' ? 15 : 3.5))))));
+  var hl = kind === 'bus' ? 34 : (kind === 'truck' ? 30 : (kind === 'van' ? 25 : (kind === 'car' ? 22 : (kind === 'barrier' ? 6 : (kind === 'crate' ? 6 : (kind === 'spikes' ? 5 : 3.5))))));
   return { id: id, kind: kind, lane: lane, x: laneCenter(lane), z: z,
            px: laneCenter(lane), pz: z, hw: hw, hl: hl,
            speed: speed || 0, palette: palette || 0, targetLane: lane };
@@ -305,12 +306,10 @@ function stepWorld(w, dt, input) {
   var p = w.player;
   w.time += dt;
 
-  if (input && input.left && p.targetLane > 0) {
-    p.targetLane--; w.stats.laneChanges++; events.push('lane-change');
-  }
-  if (input && input.right && p.targetLane < LANE_COUNT - 1) {
-    p.targetLane++; w.stats.laneChanges++; events.push('lane-change');
-  }
+  if (input && input.left) { p.targetX -= 34; w.stats.laneChanges++; }
+  if (input && input.right) { p.targetX += 34; w.stats.laneChanges++; }
+  p.targetX = Math.max(-ROAD_HALF + P_HALF_W + 3, Math.min(ROAD_HALF - P_HALF_W - 3, p.targetX));
+  p.invuln = Math.max(0, p.invuln - dt);
 
   var target = Math.min(P_MAX, P_START + w.distance * P_RAMP);
   if (p.speed < target) p.speed = Math.min(target, p.speed + P_ACCEL * dt * (1 + (target - p.speed) / 120));
@@ -319,7 +318,7 @@ function stepWorld(w, dt, input) {
   p.z += p.speed * dt;
   w.distance = p.z;
 
-  var tx = laneCenter(p.targetLane);
+  var tx = p.targetX;
   p.vx += (tx - p.x) * P_SPRING * dt;
   p.vx -= p.vx * Math.min(1, P_DAMP * dt);
   p.vx = Math.max(-P_MAX_LAT, Math.min(P_MAX_LAT, p.vx));
@@ -332,18 +331,18 @@ function stepWorld(w, dt, input) {
   for (i = 0; i < ents.length; i++) {
     e = ents[i];
     e.px = e.x; e.pz = e.z;
-    if (e.kind === 'car') e.z += e.speed * dt;
+    if (e.kind === 'car' || e.kind === 'van' || e.kind === 'bus' || e.kind === 'truck') e.z += e.speed * dt;
   }
   sys.spawnTimer -= dt;
   if (sys.spawnTimer <= 0) {
-    sys.spawnTimer = SPAWN_EVERY;
+    sys.spawnTimer = Math.max(0.42, SPAWN_EVERY - w.distance * 0.000012);
     var lane = Math.floor(w.rng() * LANE_COUNT);
     var isHazard = w.rng() < HAZARD_CHANCE;
     var ez = p.z + MIN_AHEAD + 40 + w.rng() * (MAX_AHEAD - MIN_AHEAD - 80);
-    var kinds = ['cone', 'barrier', 'crate'];
-    var ent = isHazard
-      ? makeEntity(kinds[Math.floor(w.rng() * 3)], lane, ez, 0, 0, sys.nextId++)
-      : makeEntity('car', lane, ez, 120 + w.rng() * 95, Math.floor(w.rng() * 8), sys.nextId++);
+    var hazards = ['cone', 'barrier', 'crate', 'spikes'];
+    var traffic = ['car', 'car', 'van', 'bus', 'truck'];
+    var kind = isHazard ? hazards[Math.floor(w.rng() * hazards.length)] : traffic[Math.floor(w.rng() * traffic.length)];
+    var ent = makeEntity(kind, lane, ez, isHazard ? 0 : 105 + w.rng() * 125, Math.floor(w.rng() * 8), sys.nextId++);
     trySpawn(sys, ent, p);
   }
   // cleanup behind
@@ -356,21 +355,24 @@ function stepWorld(w, dt, input) {
   for (i = 0; i < sys.entities.length; i++) {
     e = sys.entities[i];
     var other = { x0: e.px, z0: e.pz, x1: e.x, z1: e.z, hw: e.hw, hl: e.hl };
-    if (sweptHit(me, other)) {
-      w.status = 'over';
-      w.reason = e.kind === 'car' ? 'collision:traffic' : 'collision:hazard';
-      events.push('collision');
-      return events;
+    if (p.invuln <= 0 && sweptHit(me, other)) {
+      var hitDamage = (e.kind === 'car' || e.kind === 'van' || e.kind === 'bus' || e.kind === 'truck') ? 34 : 48;
+      p.damage = Math.min(100, p.damage + hitDamage);
+      p.invuln = 1.05; p.speed = Math.max(P_START * 0.72, p.speed - 85);
+      e.z = p.z - CLEANUP_BEHIND - e.hl - 1;
+      events.push('hit');
+      if (p.damage >= 100) { w.status = 'over'; w.reason = 'damage'; events.push('collision'); return events; }
     }
     // near miss
     var gap = Math.abs(e.x - p.x) - e.hw - P_HALF_W;
     if (!e._nm && gap > 0 && gap < 12 && Math.abs(e.z - p.z) < e.hl + P_HALF_L + 30) {
-      e._nm = true; w.stats.nearMisses++; events.push('near-miss');
+      e._nm = true; w.stats.nearMisses++; w.stats.scoreBonus += 25; events.push('near-miss');
     }
   }
 
   w.hud.distanceM = Math.round(p.z * METERS_PER_WU);
   w.hud.speedMph = Math.round(p.speed * METERS_PER_WU * MPH_PER_MPS);
+  w.hud.damage = Math.round(p.damage);
   return events;
 }
 
@@ -635,15 +637,23 @@ function drawEntities(w, cam) {
     var pr = project(roadX, 0, e.z, cam);
     if (!pr || pr.x < -200 || pr.x > vp.w + 200) continue;
     var u = pr.s * vp.f;
-    if (e.kind === 'car') {
+    if (e.kind === 'car' || e.kind === 'van' || e.kind === 'bus' || e.kind === 'truck') {
       var col = CAR_COLORS[e.palette % CAR_COLORS.length];
-      drawCar(pr.x, pr.y, u, col[0], col[1]);
+      drawCar(pr.x, pr.y, u * (e.kind === 'bus' ? 1.38 : (e.kind === 'truck' ? 1.22 : (e.kind === 'van' ? 1.1 : 1))), col[0], col[1]);
     } else if (e.kind === 'cone') {
       var ch = 22 * u, cw = 10 * u;
       ctx.fillStyle = '#FF7A3D';
       ctx.beginPath(); ctx.moveTo(pr.x, pr.y - ch); ctx.lineTo(pr.x + cw / 2, pr.y);
       ctx.lineTo(pr.x - cw / 2, pr.y); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#F5F7FA'; ctx.fillRect(pr.x - cw * 0.3, pr.y - ch * 0.55, cw * 0.6, ch * 0.14);
+    } else if (e.kind === 'spikes') {
+      var sw = 48 * u, sh = 12 * u;
+      roundRect(pr.x - sw / 2, pr.y - sh, sw, sh, 2 * u, '#252D3A');
+      ctx.fillStyle = '#DCE5F2';
+      for (var si = 0; si < 7; si++) {
+        var sx = pr.x - sw * 0.43 + si * sw * 0.143;
+        ctx.beginPath(); ctx.moveTo(sx - 2 * u, pr.y - sh); ctx.lineTo(sx, pr.y - sh - 10 * u); ctx.lineTo(sx + 2 * u, pr.y - sh); ctx.closePath(); ctx.fill();
+      }
     } else if (e.kind === 'barrier') {
       var bw = 44 * u, bh = 26 * u;
       roundRect(pr.x - bw / 2, pr.y - bh, bw, bh, 3 * u, '#F2F5FA');
@@ -667,6 +677,7 @@ function drawPlayer(w) {
   ctx.save();
   ctx.translate(pr.x, sy);
   ctx.rotate(p.tilt * 0.13);
+  if (p.invuln > 0 && Math.floor(p.invuln * 14) % 2 === 0) ctx.globalAlpha = 0.42;
 
   // Ground contact shadow and soft red underglow
   ctx.fillStyle = 'rgba(0,0,0,0.58)';
@@ -778,10 +789,8 @@ function endRun(reason) {
   $('go-distance').textContent = String(d);
   $('go-best').textContent = String(best);
   $('go-badge').classList.toggle('is-hidden', !isBest);
-  $('go-reason').textContent =
-    reason === 'collision:traffic' ? 'You hit traffic. One crash ends the run.' :
-    reason === 'collision:hazard' ? 'You hit a road hazard. One crash ends the run.' : 'Run over.';
-  if (reason.indexOf('collision') === 0) {
+  $('go-reason').textContent = reason === 'damage' ? 'Your car took too much damage. Avoid the next hit.' : 'Run over.';
+  if (reason.indexOf('collision') === 0 || reason === 'damage') {
     burst(vp.w / 2, vp.h * 0.78);
   }
   state.mode = 'over';
@@ -834,7 +843,8 @@ function onUp(e) {
   if (isUi(e)) return;
   var p = pointOf(e), dx = p.x - downX, dy = p.y - downY, dt = performance.now() - downT;
   if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy) && dt < 800) {
-    pending.push(dx < 0 ? 'left' : 'right');
+    var swipes = Math.max(1, Math.min(4, Math.round(Math.abs(dx) / 70)));
+    for (var si = 0; si < swipes; si++) pending.push(dx < 0 ? 'left' : 'right');
     return;
   }
   if (dt < 400 && Math.abs(dx) < 24 && Math.abs(dy) < 24) {
@@ -897,6 +907,7 @@ function tick(dt) {
   if (state.mode === 'running') {
     var events = stepWorld(state.world, dt, input);
     for (var i = 0; i < events.length; i++) {
+      if (events[i] === 'hit') { burst(vp.w / 2, vp.h * 0.78); state.flash = 0.35; }
       if (events[i] === 'collision') endRun(state.world.reason);
     }
   } else if (state.mode === 'menu') {
@@ -968,7 +979,9 @@ function render() {
   if (state.mode === 'running' || state.mode === 'paused') {
     $('hud-distance').textContent = String(w.hud.distanceM);
     $('hud-speed').textContent = String(w.hud.speedMph);
-    $('hud-chip').innerHTML = 'BEST &middot; ' + best.toLocaleString('en-US') + ' m';
+    $('hud-chip').innerHTML = 'NEAR MISSES &middot; ' + w.stats.nearMisses + ' &nbsp; BEST ' + best.toLocaleString('en-US') + 'm';
+    $('hud-damage').textContent = 'DAMAGE ' + (w.hud.damage || 0) + '%';
+    $('hud-damage').style.color = w.hud.damage >= 65 ? '#FF6258' : 'rgba(234,240,248,.6)';
   }
 }
 
