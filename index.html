@@ -439,6 +439,20 @@ function drawSky(w, drift) {
   ctx.fillStyle = '#FFEFD2';
   ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
 
+  // distant layered mountain silhouettes add depth behind the city
+  for (var layer = 0; layer < 3; layer++) {
+    ctx.beginPath();
+    ctx.moveTo(0, vp.horizon + 3);
+    for (var mx2 = 0; mx2 <= vp.w + 24; mx2 += 24) {
+      var peak = hash01(Math.floor(mx2 / 24) * 19 + layer * 101);
+      var my2 = vp.horizon - (vp.h * (0.035 + peak * (0.055 + layer * 0.012)));
+      ctx.lineTo(mx2, my2 + layer * 8);
+    }
+    ctx.lineTo(vp.w, vp.horizon + 4); ctx.closePath();
+    ctx.fillStyle = layer === 0 ? '#101B30' : (layer === 1 ? '#0C1729' : '#091322');
+    ctx.fill();
+  }
+
   // skyline
   var base = vp.horizon + 1, step = vp.w / 26;
   for (i = -1; i < 27; i++) {
@@ -534,20 +548,47 @@ function drawRoad(w) {
 }
 
 function drawCar(x, y, u, body, roof) {
-  var w = 30 * u, h = 34 * u;
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
-  ctx.beginPath(); ctx.ellipse(x, y + 2 * u, w * 0.62, h * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#0A0F1A';
-  roundRect(x - w * 0.56, y - h * 0.34, w * 0.16, h * 0.3, 2 * u, '#0A0F1A');
-  roundRect(x + w * 0.4, y - h * 0.34, w * 0.16, h * 0.3, 2 * u, '#0A0F1A');
-  roundRect(x - w / 2, y - h, w, h, w * 0.16, body);
-  roundRect(x - w * 0.36, y - h * 0.9, w * 0.72, h * 0.36, w * 0.1, roof);
-  roundRect(x - w * 0.3, y - h * 0.85, w * 0.6, h * 0.25, w * 0.08, 'rgba(12,20,36,0.82)');
-  ctx.fillStyle = '#FF5A44';
-  ctx.fillRect(x - w * 0.42, y - h * 0.32, w * 0.22, h * 0.09);
-  ctx.fillRect(x + w * 0.2, y - h * 0.32, w * 0.22, h * 0.09);
-}
+  // Rear-facing traffic car: layered bodywork, glass, lights and ground shadow.
+  var w = 34 * u, h = 43 * u;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.48)';
+  ctx.beginPath(); ctx.ellipse(x, y + 2 * u, w * 0.72, h * 0.17, 0, 0, Math.PI * 2); ctx.fill();
 
+  // Tyres and lower chassis
+  roundRect(x - w * 0.59, y - h * 0.47, w * 0.19, h * 0.35, 3 * u, '#080D16');
+  roundRect(x + w * 0.40, y - h * 0.47, w * 0.19, h * 0.35, 3 * u, '#080D16');
+  roundRect(x - w * 0.51, y - h * 0.28, w * 1.02, h * 0.22, 4 * u, '#111827');
+
+  // Main shell with subtle top highlight
+  roundRect(x - w * 0.5, y - h, w, h * 0.82, w * 0.2, body);
+  var sheen = ctx.createLinearGradient(x - w * 0.5, 0, x + w * 0.5, 0);
+  sheen.addColorStop(0, 'rgba(0,0,0,0.28)');
+  sheen.addColorStop(0.28, 'rgba(255,255,255,0.12)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0.02)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.3)');
+  roundRect(x - w * 0.48, y - h * 0.98, w * 0.96, h * 0.76, w * 0.18, body);
+  ctx.fillStyle = sheen; roundRect(x - w * 0.48, y - h * 0.98, w * 0.96, h * 0.76, w * 0.18, sheen);
+
+  // Rear window and roof shoulders
+  roundRect(x - w * 0.34, y - h * 0.83, w * 0.68, h * 0.31, w * 0.12, roof);
+  roundRect(x - w * 0.29, y - h * 0.79, w * 0.58, h * 0.22, w * 0.08, '#15243A');
+  ctx.fillStyle = 'rgba(180,220,255,0.22)';
+  ctx.beginPath(); ctx.moveTo(x - w * 0.25, y - h * 0.76); ctx.lineTo(x + w * 0.23, y - h * 0.76);
+  ctx.lineTo(x + w * 0.17, y - h * 0.62); ctx.lineTo(x - w * 0.19, y - h * 0.62); ctx.closePath(); ctx.fill();
+
+  // Boot line, bumper and tail lamps
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = Math.max(0.7, 1.2 * u);
+  ctx.beginPath(); ctx.moveTo(x - w * 0.39, y - h * 0.42); ctx.lineTo(x + w * 0.39, y - h * 0.42); ctx.stroke();
+  roundRect(x - w * 0.46, y - h * 0.30, w * 0.92, h * 0.11, 2 * u, '#252D3A');
+  roundRect(x - w * 0.43, y - h * 0.48, w * 0.23, h * 0.11, 2 * u, '#FF554E');
+  roundRect(x + w * 0.20, y - h * 0.48, w * 0.23, h * 0.11, 2 * u, '#FF554E');
+  ctx.globalAlpha = 0.34;
+  ctx.fillStyle = '#FF443D';
+  ctx.fillRect(x - w * 0.47, y - h * 0.47, w * 0.25, h * 0.14);
+  ctx.fillRect(x + w * 0.22, y - h * 0.47, w * 0.25, h * 0.14);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
 var CAR_COLORS = [['#E2463C', '#B8322A'], ['#F2A93B', '#C8842A'], ['#C9D4E4', '#98A6BC'],
   ['#3E6DBF', '#2C4E92'], ['#2FA8A0', '#22847E'], ['#8A5CD1', '#6B45A8'],
   ['#F5F7FA', '#C4CCD8'], ['#FF7A3D', '#D65E28']];
@@ -586,33 +627,57 @@ function drawPlayer(w) {
   var cam = { x: p.x * CAM_FOLLOW, y: CAM_H, z: p.z - CAM_BACK, depth: CAM_DEPTH, horizon: vp.horizon };
   var pr = project(p.x, 0, p.z, cam);
   if (!pr) return;
-  var u = pr.s * vp.f, pw = 42 * u, ph = 29 * u, sy = vp.h * 0.78;
+  var u = pr.s * vp.f, pw = 48 * u, ph = 36 * u, sy = vp.h * 0.79;
 
   ctx.save();
   ctx.translate(pr.x, sy);
-  ctx.rotate(p.tilt * 0.16);
-  ctx.fillStyle = 'rgba(0,0,0,0.42)';
-  ctx.beginPath(); ctx.ellipse(0, 4, pw * 0.66, ph * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-  var wash = ctx.createLinearGradient(0, -ph * 3.4, 0, 0);
-  wash.addColorStop(0, 'rgba(255,236,200,0)'); wash.addColorStop(1, 'rgba(255,236,200,0.13)');
-  ctx.fillStyle = wash;
-  ctx.beginPath(); ctx.moveTo(-pw * 0.7, 0); ctx.lineTo(-pw * 2.6, -ph * 3.4);
-  ctx.lineTo(pw * 2.6, -ph * 3.4); ctx.lineTo(pw * 0.7, 0); ctx.closePath(); ctx.fill();
+  ctx.rotate(p.tilt * 0.13);
 
-  roundRect(-pw * 0.58, -ph * 0.58, pw * 0.15, ph * 0.46, 3, '#0A0F1A');
-  roundRect(pw * 0.43, -ph * 0.58, pw * 0.15, ph * 0.46, 3, '#0A0F1A');
-  roundRect(-pw / 2, -ph, pw, ph, pw * 0.16, '#E7EDF6');
-  roundRect(-pw * 0.52, -ph * 0.94, pw * 1.04, ph * 0.09, 2, '#8F9DB2');
-  roundRect(-pw * 0.5, -ph * 0.38, pw, ph * 0.38, pw * 0.12, '#B9C4D4');
-  roundRect(-pw * 0.34, -ph * 0.82, pw * 0.68, ph * 0.28, pw * 0.1, '#1A2740');
-  var glow = ctx.createRadialGradient(0, -ph * 0.44, 0, 0, -ph * 0.44, pw * 0.9);
-  glow.addColorStop(0, 'rgba(255,86,64,0.75)'); glow.addColorStop(1, 'rgba(255,86,64,0)');
-  ctx.fillStyle = glow; ctx.fillRect(-pw, -ph * 0.9, pw * 2, ph);
-  roundRect(-pw * 0.44, -ph * 0.52, pw * 0.28, ph * 0.1, 2, '#FF5A44');
-  roundRect(pw * 0.16, -ph * 0.52, pw * 0.28, ph * 0.1, 2, '#FF5A44');
+  // Ground contact shadow and soft red underglow
+  ctx.fillStyle = 'rgba(0,0,0,0.58)';
+  ctx.beginPath(); ctx.ellipse(0, 5, pw * 0.78, ph * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+  var under = ctx.createRadialGradient(0, -ph * 0.15, 2, 0, -ph * 0.15, pw * 1.3);
+  under.addColorStop(0, 'rgba(255,55,48,0.28)'); under.addColorStop(1, 'rgba(255,55,48,0)');
+  ctx.fillStyle = under; ctx.fillRect(-pw * 1.4, -ph, pw * 2.8, ph * 1.2);
+
+  // Headlight beams cast forward onto the asphalt
+  var beam = ctx.createLinearGradient(0, -ph * 0.5, 0, -ph * 5.2);
+  beam.addColorStop(0, 'rgba(255,235,190,0.19)');
+  beam.addColorStop(1, 'rgba(255,235,190,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath(); ctx.moveTo(-pw * 0.34, -ph * 0.62); ctx.lineTo(-pw * 2.5, -ph * 5.2);
+  ctx.lineTo(pw * 2.5, -ph * 5.2); ctx.lineTo(pw * 0.34, -ph * 0.62); ctx.closePath(); ctx.fill();
+
+  // Wide rear tyres, wheel arches and lower diffuser
+  roundRect(-pw * 0.59, -ph * 0.62, pw * 0.17, ph * 0.55, 4, '#070B12');
+  roundRect(pw * 0.42, -ph * 0.62, pw * 0.17, ph * 0.55, 4, '#070B12');
+  roundRect(-pw * 0.49, -ph * 0.23, pw * 0.98, ph * 0.2, 4, '#202A3A');
+
+  // Main body, sculpted shoulders and central rear panel
+  roundRect(-pw * 0.52, -ph, pw * 1.04, ph * 0.92, pw * 0.19, '#DCE5F2');
+  var bodyShade = ctx.createLinearGradient(-pw * 0.5, 0, pw * 0.5, 0);
+  bodyShade.addColorStop(0, '#7F91AA'); bodyShade.addColorStop(0.22, '#EAF0F8');
+  bodyShade.addColorStop(0.52, '#C7D3E3'); bodyShade.addColorStop(1, '#71839D');
+  roundRect(-pw * 0.49, -ph * 0.98, pw * 0.98, ph * 0.77, pw * 0.17, bodyShade);
+  roundRect(-pw * 0.34, -ph * 0.85, pw * 0.68, ph * 0.28, pw * 0.11, '#14243B');
+  ctx.fillStyle = 'rgba(170,215,255,0.25)';
+  ctx.beginPath(); ctx.moveTo(-pw * 0.27, -ph * 0.81); ctx.lineTo(pw * 0.27, -ph * 0.81);
+  ctx.lineTo(pw * 0.21, -ph * 0.63); ctx.lineTo(-pw * 0.21, -ph * 0.63); ctx.closePath(); ctx.fill();
+
+  // Rear spoiler and trim
+  roundRect(-pw * 0.48, -ph * 0.96, pw * 0.96, ph * 0.075, 3, '#39475C');
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = Math.max(1, 1.3 * u);
+  ctx.beginPath(); ctx.moveTo(-pw * 0.39, -ph * 0.42); ctx.lineTo(pw * 0.39, -ph * 0.42); ctx.stroke();
+  roundRect(-pw * 0.48, -ph * 0.31, pw * 0.96, ph * 0.12, 3, '#303B4D');
+
+  // Signature red LED tail lights with bloom
+  var lamp = ctx.createRadialGradient(0, -ph * 0.48, 1, 0, -ph * 0.48, pw * 0.9);
+  lamp.addColorStop(0, 'rgba(255,48,45,0.35)'); lamp.addColorStop(1, 'rgba(255,48,45,0)');
+  ctx.fillStyle = lamp; ctx.fillRect(-pw, -ph * 0.9, pw * 2, ph);
+  roundRect(-pw * 0.43, -ph * 0.53, pw * 0.3, ph * 0.105, 3, '#FF453F');
+  roundRect(pw * 0.13, -ph * 0.53, pw * 0.3, ph * 0.105, 3, '#FF453F');
   ctx.restore();
 }
-
 /* ==========================================================
    GAME LOOP / STATE MACHINE
    ========================================================== */
