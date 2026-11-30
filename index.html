@@ -319,6 +319,7 @@ function stepWorld(w, dt, input) {
   var carData = selectedCarData(), target = Math.min(P_MAX * carData.speed, (P_START + w.distance * P_RAMP) * carData.speed);
   if (p.speed < target) p.speed = Math.min(target, p.speed + P_ACCEL * dt * (1 + (target - p.speed) / 120));
   if (p.nitro > 0) p.speed = Math.min(P_MAX * carData.speed * 1.35, p.speed + 230 * dt);
+  else if (p.speed > target) p.speed = Math.max(target, p.speed - 125 * dt);
 
   p.px = p.x; p.pz = p.z;
   p.z += p.speed * dt;
@@ -649,11 +650,11 @@ function drawEntities(w, cam) {
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i];
     if (e.z + e.hl <= cam.z + 20) continue;
-    var roadX = roadOffsetAt(e.z, cam) + e.x;
+    var roadCenter = roadOffsetAt(e.z, cam), roadX = roadCenter + e.x;
     var pr = project(roadX, 0, e.z, cam);
     if (!pr || pr.x < -200 || pr.x > vp.w + 200) continue;
     var u = pr.s * vp.f;
-    var roadLeft = vp.w / 2 + pr.s * (-ROAD_HALF - cam.x) * vp.f, roadRight = vp.w / 2 + pr.s * (ROAD_HALF - cam.x) * vp.f;
+    var roadLeft = vp.w / 2 + pr.s * (roadCenter - ROAD_HALF - cam.x) * vp.f, roadRight = vp.w / 2 + pr.s * (roadCenter + ROAD_HALF - cam.x) * vp.f;
     if (pr.x < roadLeft - 8 * u || pr.x > roadRight + 8 * u) continue;
     if (e.kind === 'coin') { var cr=Math.max(2,13*u),cy=pr.y-cr*1.6;ctx.save();ctx.shadowColor='#FFC857';ctx.shadowBlur=Math.max(2,12*u);ctx.fillStyle='#FFC857';ctx.beginPath();ctx.arc(pr.x,cy,cr,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#FFF1B8';ctx.lineWidth=Math.max(1,2*u);ctx.stroke();ctx.fillStyle='#8A4D00';ctx.font='bold '+Math.max(5,12*u)+'px sans-serif';ctx.textAlign='center';ctx.fillText(' || e.kind === 'van' || e.kind === 'bus' || e.kind === 'truck') {
       var col = CAR_COLORS[e.palette % CAR_COLORS.length];
@@ -767,7 +768,7 @@ function show(name) {
   for (var i = 0; i < screens.length; i++) {
     $(screens[i]).classList.toggle('is-hidden', screens[i] !== name);
   }
-  $('hud').classList.toggle('is-hidden', name === 'menu');
+  $('hud').classList.toggle('is-hidden', name === 'menu' || name === 'garage');
 }
 
 function burst(x, y) {
