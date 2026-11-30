@@ -270,7 +270,8 @@ function trySpawn(sys, entity, player) {
   for (var i = 0; i < sys.entities.length; i++) {
     var e = sys.entities[i];
     if (e.lane === entity.lane) {
-      if (Math.abs(e.z - entity.z) - e.hl - entity.hl < MIN_GAP) { sys.rolled++; return false; }
+      var sameCoinLine = e.kind === 'coin' && entity.kind === 'coin';
+      if (Math.abs(e.z - entity.z) - e.hl - entity.hl < (sameCoinLine ? 20 : MIN_GAP)) { sys.rolled++; return false; }
     } else if (Math.abs(e.z - entity.z) < MIN_GAP * 0.55) { sys.rolled++; return false; }
   }
   if (findEscape(entity, player, sys.entities) < 0) { sys.rolled++; return false; }
@@ -366,7 +367,7 @@ function stepWorld(w, dt, input) {
   for (i = 0; i < sys.entities.length; i++) {
     e = sys.entities[i];
     var other = { x0: e.px, z0: e.pz, x1: e.x, z1: e.z, hw: e.hw, hl: e.hl };
-    if (e.kind === 'coin') { if (state.mode === 'running' && sweptHit(me, other)) { e.z = p.z - CLEANUP_BEHIND - 999; w.stats.coins++; wallet++; saveProgress(); events.push('coin'); } continue; }
+    if (e.kind === 'coin') { if (state.mode === 'running' && sweptHit(me, other)) { e.z = p.z - CLEANUP_BEHIND - 999; w.stats.coins += 5; wallet += 5; saveProgress(); events.push('coin'); } continue; }
     if (p.invuln <= 0 && sweptHit(me, other)) {
       var hitDamage = (e.kind === 'car' || e.kind === 'van' || e.kind === 'bus' || e.kind === 'truck') ? 34 : 48;
       p.damage = Math.min(100, p.damage + hitDamage);
