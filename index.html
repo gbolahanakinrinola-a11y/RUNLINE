@@ -608,12 +608,31 @@ var CAR_COLORS = [['#E2463C', '#B8322A'], ['#F2A93B', '#C8842A'], ['#C9D4E4', '#
   ['#3E6DBF', '#2C4E92'], ['#2FA8A0', '#22847E'], ['#8A5CD1', '#6B45A8'],
   ['#F5F7FA', '#C4CCD8'], ['#FF7A3D', '#D65E28']];
 
+// World-space horizontal offset of the road centre at a given distance.
+// Uses the same segment integration as drawRoad so cars and lane markings
+// share one coordinate system on bends.
+function roadOffsetAt(z, cam) {
+  var baseIndex = Math.floor(cam.z / SEG_LEN);
+  var targetIndex = Math.floor(z / SEG_LEN);
+  if (targetIndex < baseIndex) targetIndex = baseIndex;
+  var frac = (cam.z - baseIndex * SEG_LEN) / SEG_LEN;
+  var offset = 0;
+  var dx = -curveAt(baseIndex) * frac;
+  for (var index = baseIndex; index < targetIndex; index++) {
+    offset += dx;
+    dx += curveAt(index);
+  }
+  var targetFrac = (z - targetIndex * SEG_LEN) / SEG_LEN;
+  return offset + dx * targetFrac;
+}
+
 function drawEntities(w, cam) {
   var ents = w.sys.entities.slice().sort(function (a, b) { return b.z - a.z; });
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i];
     if (e.z + e.hl <= cam.z + 20) continue;
-    var pr = project(e.x, 0, e.z, cam);
+    var roadX = roadOffsetAt(e.z, cam) + e.x;
+    var pr = project(roadX, 0, e.z, cam);
     if (!pr || pr.x < -200 || pr.x > vp.w + 200) continue;
     var u = pr.s * vp.f;
     if (e.kind === 'car') {
@@ -640,7 +659,8 @@ function drawEntities(w, cam) {
 function drawPlayer(w) {
   var p = w.player;
   var cam = { x: p.x * CAM_FOLLOW, y: CAM_H, z: p.z - CAM_BACK, depth: CAM_DEPTH, horizon: vp.horizon };
-  var pr = project(p.x, 0, p.z, cam);
+  var playerRoadX = roadOffsetAt(p.z, cam) + p.x;
+  var pr = project(playerRoadX, 0, p.z, cam);
   if (!pr) return;
   var u = pr.s * vp.f, pw = 48 * u, ph = 36 * u, sy = vp.h * 0.79;
 
