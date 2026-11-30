@@ -527,8 +527,13 @@ function drawRoad(w) {
     var sc = nr.w / ROAD_HALF;
     if (sc > 0.002) {
       var gy = nr.y - 46 * sc, fy = fr.y - 46 * (fr.w / ROAD_HALF);
-      quad(nr.x - nr.w, nr.y, nr.x - nr.w, gy, fr.x - fr.w, fy, fr.x - fr.w, fr.y, '#2A3854');
-      quad(nr.x + nr.w, nr.y, nr.x + nr.w, gy, fr.x + fr.w, fy, fr.x + fr.w, fr.y, '#2A3854');
+      // Solid roadside retaining walls: fully opaque black faces, not translucent rails.
+      var wallTopNear = nr.y - 92 * sc, wallTopFar = fr.y - 92 * (fr.w / ROAD_HALF);
+      quad(nr.x - nr.w, nr.y, nr.x - nr.w, wallTopNear, fr.x - fr.w, wallTopFar, fr.x - fr.w, fr.y, '#000000');
+      quad(nr.x + nr.w, nr.y, nr.x + nr.w, wallTopNear, fr.x + fr.w, wallTopFar, fr.x + fr.w, fr.y, '#000000');
+      // A narrow black cap gives the wall a crisp, solid silhouette.
+      quad(nr.x - nr.w - 1.5 * sc, wallTopNear, nr.x - nr.w + 1.5 * sc, wallTopNear, fr.x - fr.w + 1.5 * (fr.w / ROAD_HALF), wallTopFar, fr.x - fr.w - 1.5 * (fr.w / ROAD_HALF), wallTopFar, '#080808');
+      quad(nr.x + nr.w - 1.5 * sc, wallTopNear, nr.x + nr.w + 1.5 * sc, wallTopNear, fr.x + fr.w + 1.5 * (fr.w / ROAD_HALF), wallTopFar, fr.x + fr.w - 1.5 * (fr.w / ROAD_HALF), wallTopFar, '#080808');
       if (idx % 3 === 0 && sc > 0.01) {
         var r = Math.max(1, 4 * sc);
         ctx.fillStyle = '#FFC857';
@@ -979,7 +984,7 @@ function render() {
   if (state.mode === 'running' || state.mode === 'paused') {
     $('hud-distance').textContent = String(w.hud.distanceM);
     $('hud-speed').textContent = String(w.hud.speedMph);
-    $('hud-chip').innerHTML = 'NEAR MISSES &middot; ' + w.stats.nearMisses + ' &nbsp; BEST ' + best.toLocaleString('en-US') + 'm';
+    $('hud-chip').innerHTML = 'NEAR MISSES ' + w.stats.nearMisses + ' &middot; BONUS +' + w.stats.scoreBonus + ' &nbsp; BEST ' + best.toLocaleString('en-US') + 'm';
     $('hud-damage').textContent = 'DAMAGE ' + (w.hud.damage || 0) + '%';
     $('hud-damage').style.color = w.hud.damage >= 65 ? '#FF6258' : 'rgba(234,240,248,.6)';
   }
