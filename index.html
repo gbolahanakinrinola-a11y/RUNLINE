@@ -467,19 +467,19 @@ function drawRoad(w) {
   var cam = { x: p.x * CAM_FOLLOW, y: CAM_H, z: p.z - CAM_BACK, depth: CAM_DEPTH, horizon: vp.horizon };
   var baseIndex = Math.floor(cam.z / SEG_LEN);
   var frac = (cam.z - baseIndex * SEG_LEN) / SEG_LEN;
-  var x = 0, dx = -curveAt(baseIndex) * frac, maxy = vp.h;
+  var x = 0, dx = -curveAt(baseIndex) * frac;
   var rows = [];
 
+  // Keep the road surface on a stable projection plane. Applying the old
+  // hill-height function to every segment could reverse screen-space rows;
+  // the renderer then discarded those rows and exposed gaps in the pavement.
   for (var n = 0; n < DRAW; n++) {
     var index = baseIndex + n;
-    var y0 = hillAt(index - 1), y1 = hillAt(index);
-    var near = project(x, y0, index * SEG_LEN, cam);
-    var far = project(x + dx, y1, (index + 1) * SEG_LEN, cam);
+    var near = project(x, 0, index * SEG_LEN, cam);
+    var far = project(x + dx, 0, (index + 1) * SEG_LEN, cam);
     x += dx; dx += curveAt(index);
-    if (!near || !far) continue;
-    if (far.y >= near.y || far.y >= maxy) continue;
+    if (!near || !far || far.y >= near.y) continue;
     rows.push({ near: near, far: far, index: index, fog: n / DRAW });
-    maxy = far.y;
   }
 
   for (var i = rows.length - 1; i >= 0; i--) {
@@ -490,11 +490,18 @@ function drawRoad(w) {
     ctx.fillStyle = band ? '#0A1220' : '#0C1526';
     ctx.fillRect(0, fr.y, vp.w, nr.y - fr.y + 1);
 
-    var nRw = nr.w * 0.14, fRw = fr.w * 0.14;
-    var rumble = band ? '#FF4D3D' : '#F2F5FA';
-    quad(nL, nr.y, nL + nRw, nr.y, fL + fRw, fr.y, fL, fr.y, rumble);
-    quad(nR - nRw, nr.y, nR, nr.y, fR, fr.y, fR - fRw, fr.y, rumble);
-    quad(nL + nRw, nr.y, nR - nRw, nr.y, fR - fRw, fr.y, fL + fRw, fr.y, band ? '#121B2C' : '#0E1727');
+    // Continuous dark paved shoulders, narrow alternating rumble strips,
+    // then the main asphalt. These are separate surfaces so the road edge
+    // remains readable even when the road bends.
+    var nShoulder = nr.w * 0.12, fShoulder = fr.w * 0.12;
+    var nRw = nr.w * 0.045, fRw = fr.w * 0.045;
+    quad(nL, nr.y, nL + nShoulder, nr.y, fL + fShoulder, fr.y, fL, fr.y, '#202B3B');
+    quad(nR - nShoulder, nr.y, nR, nr.y, fR, fr.y, fR - fShoulder, fr.y, '#202B3B');
+    var rumble = band ? '#FF4D3D' : '#E8EDF5';
+    quad(nL + nShoulder, nr.y, nL + nShoulder + nRw, nr.y, fL + fShoulder + fRw, fr.y, fL + fShoulder, fr.y, rumble);
+    quad(nR - nShoulder - nRw, nr.y, nR - nShoulder, nr.y, fR - fShoulder, fr.y, fR - fShoulder - fRw, fr.y, rumble);
+    quad(nL + nShoulder + nRw, nr.y, nR - nShoulder - nRw, nr.y,
+         fR - fShoulder - fRw, fr.y, fL + fShoulder + fRw, fr.y, band ? '#151F30' : '#111B2B');
 
     if ((idx % 6) < 3) {
       for (var lane = 1; lane < LANE_COUNT; lane++) {
@@ -559,8 +566,16 @@ function drawCar(x, y, u, body, roof) {
   roundRect(x + w * 0.40, y - h * 0.47, w * 0.19, h * 0.35, 3 * u, '#080D16');
   roundRect(x - w * 0.51, y - h * 0.28, w * 1.02, h * 0.22, 4 * u, '#111827');
 
-  // Main shell with subtle top highlight
-  roundRect(x - w * 0.5, y - h, w, h * 0.82, w * 0.2, body);
+  // Tapered rear body silhouette (less like a rounded rectangle).
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.34, y - h);
+  ctx.quadraticCurveTo(x - w * 0.49, y - h * 0.91, x - w * 0.5, y - h * 0.65);
+  ctx.lineTo(x - w * 0.47, y - h * 0.22);
+  ctx.quadraticCurveTo(x, y - h * 0.08, x + w * 0.47, y - h * 0.22);
+  ctx.lineTo(x + w * 0.5, y - h * 0.65);
+  ctx.quadraticCurveTo(x + w * 0.49, y - h * 0.91, x + w * 0.34, y - h);
+  ctx.closePath(); ctx.fill();
   var sheen = ctx.createLinearGradient(x - w * 0.5, 0, x + w * 0.5, 0);
   sheen.addColorStop(0, 'rgba(0,0,0,0.28)');
   sheen.addColorStop(0.28, 'rgba(255,255,255,0.12)');
@@ -653,8 +668,16 @@ function drawPlayer(w) {
   roundRect(pw * 0.42, -ph * 0.62, pw * 0.17, ph * 0.55, 4, '#070B12');
   roundRect(-pw * 0.49, -ph * 0.23, pw * 0.98, ph * 0.2, 4, '#202A3A');
 
-  // Main body, sculpted shoulders and central rear panel
-  roundRect(-pw * 0.52, -ph, pw * 1.04, ph * 0.92, pw * 0.19, '#DCE5F2');
+  // Wide, tapered sports-car rear body with shaped shoulders.
+  ctx.fillStyle = '#DCE5F2';
+  ctx.beginPath();
+  ctx.moveTo(-pw * 0.31, -ph);
+  ctx.quadraticCurveTo(-pw * 0.51, -ph * 0.91, -pw * 0.52, -ph * 0.62);
+  ctx.lineTo(-pw * 0.47, -ph * 0.18);
+  ctx.quadraticCurveTo(0, -ph * 0.04, pw * 0.47, -ph * 0.18);
+  ctx.lineTo(pw * 0.52, -ph * 0.62);
+  ctx.quadraticCurveTo(pw * 0.51, -ph * 0.91, pw * 0.31, -ph);
+  ctx.closePath(); ctx.fill();
   var bodyShade = ctx.createLinearGradient(-pw * 0.5, 0, pw * 0.5, 0);
   bodyShade.addColorStop(0, '#7F91AA'); bodyShade.addColorStop(0.22, '#EAF0F8');
   bodyShade.addColorStop(0.52, '#C7D3E3'); bodyShade.addColorStop(1, '#71839D');
